@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model MetricDefinition {
+  id            Int      @id @default(autoincrement())
+  name          String   @unique
+  type          MetricType
+  description   String?
+  unit          String?
+  labels        Json     @default("[]")
+  retentionDays Int      @default(30) @map("retention_days")
+  createdAt     DateTime @default(now()) @map("created_at")
+  metrics       Metric[]
+  alertRules    AlertRule[]
+
+  @@map("metric_definitions")
+}
+
+enum MetricType {
+  COUNTER
+  GAUGE
+  HISTOGRAM
+}
+
+model Metric {
+  id        String   @id @default(cuid())
+  time      DateTime @default(now()) @db.Timestamptz(3)
+  metricId  Int      @map("metric_id")
+  metric    MetricDefinition @relation(fields: [metricId], references: [id])
+  value     Float
+  labels    Json     @default("{}")
+  service   String
+
+  @@index([metricId, time])
+  @@index([service, time])
+  @@map("metrics")
+}
+
+model Agent {
+  id        String   @id @default(cuid())
+  name      String
+  service   String
+  apiKeyHash String  @unique @map("api_key_hash")
+  labels    Json     @default("{}")
+  lastSeen  DateTime @updatedAt @map("last_seen")
+  status    AgentStatus @default(ACTIVE)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("agents")
+}
+
+enum AgentStatus {
+  ACTIVE
+  IDLE
+  OFFLINE
+}
+
+model AlertRule {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  metricId    Int      @map("metric_id")
+  metric      MetricDefinition @relation(fields: [metricId], references: [id])
+  condition   String
+  duration    String
+  severity    AlertSeverity
+  annotations Json     @default("{}")
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  createdAt   DateTime @default(now()) @map("created_at")
+  alerts      Alert[]
+
+  @@map("alert_rules")
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model Alert {
+  id        String      @id @default(cuid())
+  ruleId    String      @map("rule_id")
+  rule      AlertRule   @relation(fields: [ruleId], references: [id])
+  status    AlertStatus @default(PENDING)
+  value     Float
+  labels    Json        @default("{}")
+  startsAt  DateTime    @map("starts_at")
+  endsAt    DateTime?   @map("ends_at")
+  acknowledgedBy String? @map("acknowledged_by")
+  acknowledgedAt DateTime? @map("acknowledged_at")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@map("alerts")
+}
+
+enum AlertStatus {
+  PENDING
+  FIRING
+  RESOLVED
+  ACKNOWLEDGED
+  SILENCED
+}
