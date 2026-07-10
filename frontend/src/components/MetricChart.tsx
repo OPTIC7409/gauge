@@ -24,4 +24,3 @@ export function MetricChart({ data, color = '#3b82f6' }: Props) {
   );
 }
 
-// Edited 24
